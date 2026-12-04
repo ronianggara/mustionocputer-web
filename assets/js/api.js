@@ -161,6 +161,13 @@ window.SP = window.SP || {};
     });
   }
 
+  SP.apiPeek = function (action, data, token) {
+    if (!SP.hasApi() || SP.offline || NO_CACHE[action]) return null;
+    var hit = cacheGet(cacheKey(action, data, token));
+    return hit ? hit.d : null;
+  };
+
+  var inflight = {};
   SP.api = function (action, data, token) {
     var useCache = SP.hasApi() && !SP.offline && !NO_CACHE[action];
     var key = useCache ? cacheKey(action, data, token) : '';
@@ -168,8 +175,10 @@ window.SP = window.SP || {};
       var hit = cacheGet(key);
       if (hit) return Promise.resolve(hit.d);
     }
+    var ikey = key || (action + ':' + String(token === undefined ? SP.token.get() : (token || '')) + ':' + JSON.stringify(data || {}));
+    if (inflight[ikey]) return inflight[ikey];
     var startRev = SP.rev;
-    return rawApi(action, data, token).then(function (res) {
+    var p = rawApi(action, data, token).then(function (res) {
       if (useCache && (!startRev || SP.rev === startRev)) cachePut(key, res);
       return res;
     }, function (err) {
@@ -180,6 +189,29 @@ window.SP = window.SP || {};
         }
       }
       throw err;
+    });
+    inflight[ikey] = p;
+    p.then(function () { delete inflight[ikey]; }, function () { delete inflight[ikey]; });
+    return p;
+  };
+
+  /* Muat banyak data di latar belakang dengan antrean terbatas. */
+  SP.warm = function (items, concurrency) {
+    if (!SP.hasApi() || SP.offline) return Promise.resolve();
+    var i = 0, active = 0, limit = concurrency || 3;
+    return new Promise(function (resolve) {
+      function next() {
+        if (i >= items.length && active === 0) return resolve();
+        while (active < limit && i < items.length) {
+          active++;
+          (function (job) {
+            SP.api(job.action, job.data || {}).catch(function () { return null; }).then(function () {
+              active--; next();
+            });
+          })(items[i++]);
+        }
+      }
+      next();
     });
   };
 
