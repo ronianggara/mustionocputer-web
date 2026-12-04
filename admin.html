@@ -1,0 +1,32 @@
+<!DOCTYPE html>
+<html lang="id" data-theme="light">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex,nofollow">
+  <title>Admin SEKOLAHPRO — Panel Sekolah</title>
+  <meta name="theme-color" content="#047857">
+  <link rel="icon" href="assets/img/favicon.svg" type="image/svg+xml">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,500;9..144,600;9..144,700&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="assets/css/app.css">
+</head>
+<body data-app="admin">
+  <div id="adminRoot">
+    <div style="min-height:100vh;display:grid;place-items:center;color:var(--muted)">
+      <div class="loading"><span class="spinner"></span> Memuat panel…</div>
+    </div>
+  </div>
+
+  <div class="drawer" id="drawerRoot"></div>
+  <div class="notif-panel" id="notifPanel"></div>
+  <div class="side-backdrop" id="sideBackdrop"></div>
+  <div class="modal-backdrop" id="modalRoot"></div>
+  <div class="toast-wrap" id="toastWrap"></div>
+
+  <script src="assets/js/config.js"></script>
+  <script src="assets/js/api.js"></script>
+  <script src="assets/js/admin.js"></script>
+</body>
+</html>

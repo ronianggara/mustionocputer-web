@@ -1,0 +1,8 @@
+User-agent: *
+Allow: /
+Disallow: /admin.html
+
+# Sitemap dihasilkan otomatis oleh backend Apps Script.
+# Setelah deploy, buka URL Web App Anda dan tambahkan ?action=sitemap,
+# lalu hapus tanda # pada baris Sitemap di bawah dan ganti URL-nya.
+# Sitemap: https://script.google.com/macros/s/ISI_KODE_DEPLOY/exec?action=sitemap
