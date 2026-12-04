@@ -44,7 +44,7 @@
   var OPT_GENDER = [{ value: 'L', label: 'Laki-laki' }, { value: 'P', label: 'Perempuan' }];
   var OPT_RELIGION = ['Islam', 'Kristen', 'Katolik', 'Hindu', 'Buddha', 'Konghucu'].map(function (x) { return { value: x, label: x }; });
   var OPT_AWARD = [{ value: 'sekolah', label: 'Sekolah' }, { value: 'kecamatan', label: 'Kecamatan' }, { value: 'kabupaten', label: 'Kabupaten/Kota' }, { value: 'provinsi', label: 'Provinsi' }, { value: 'nasional', label: 'Nasional' }, { value: 'internasional', label: 'Internasional' }];
-  var OPT_CLASS = [{ value: 'X', label: 'X' }, { value: 'XI', label: 'XI' }, { value: 'XII', label: 'XII' }];
+  var OPT_CLASS = [{ value: 'VII', label: 'VII' }, { value: 'VIII', label: 'VIII' }, { value: 'IX', label: 'IX' }];
   var OPT_WAVE = [{ value: 'buka', label: 'Dibuka' }, { value: 'tutup', label: 'Ditutup' }];
   var OPT_CONF = [{ value: 'BIASA', label: 'Biasa' }, { value: 'TERBATAS', label: 'Terbatas' }, { value: 'RAHASIA', label: 'Rahasia' }];
   var OPT_REDIR = [{ value: '301', label: '301 - Permanen' }, { value: '302', label: '302 - Sementara' }];
@@ -172,6 +172,15 @@
   function canReply() { return can(['admin', 'humas']); }
 
   function loading() { return '<div class="loading"><span class="spinner"></span> Memuat data…</div>'; }
+  var loadSeq = 0;
+  /* Tampilkan spinner hanya bila pemuatan melebihi 200 ms (data cache tampil seketika). */
+  function loadingSoon(host) {
+    var seq = loadSeq;
+    var timer = setTimeout(function () {
+      if (seq === loadSeq && host && host.isConnected) host.innerHTML = loading();
+    }, 200);
+    return function () { clearTimeout(timer); };
+  }
   function errBox(e) {
     return '<div class="panel"><div class="empty-state">' + SP.icon('alert', 34) +
       '<div style="font-weight:800;color:var(--ink);margin-bottom:4px">Gagal memuat data</div>' +
@@ -242,8 +251,8 @@
     return '<span style="width:' + (size || 31) + 'px;height:' + (size || 31) + 'px;border-radius:50%;background:var(--g-700);color:#fff;display:inline-flex;align-items:center;justify-content:center;font-size:12px;font-weight:800;flex-shrink:0">' + esc(SP.initials(name)) + '</span>';
   }
   function retryLoad(host, p, render) {
-    host.innerHTML = loading();
-    p.then(function (d) { render(host, d); }).catch(function (e) { host.innerHTML = errBox(e); });
+    var done = loadingSoon(host);
+    p.then(function (d) { done(); render(host, d); }).catch(function (e) { done(); host.innerHTML = errBox(e); });
   }
 
   /* ---------------- Charts ---------------- */
@@ -1078,6 +1087,7 @@
         if (STAFF.indexOf(d.user.role) === -1) throw new Error('Akun ini bukan akun staf. Gunakan Portal Pendaftar di website.');
         SP.token.set(d.token); state.me = d.user;
         renderShell(); route(); refreshNotifs();
+        setTimeout(prefetchAll, 600);
       }).catch(function (e2) {
         err.textContent = e2.message || 'Gagal masuk.';
         err.classList.remove('hide');
@@ -1101,6 +1111,32 @@
     var found = null;
     MENU.forEach(function (g) { g.items.forEach(function (it) { if (it.id === id) found = it; }); });
     return found && found.roles.indexOf(state.me.role) !== -1 ? found : null;
+  }
+
+  /* Panaskan cache semua menu sesuai role agar perpindahan menu tampil seketika. */
+  function prefetchAll() {
+    if (DEMO || !SP.warm || !state.me) return;
+    try { if (navigator.connection && navigator.connection.saveData) return; } catch (e) { }
+    var jobs = [];
+    function add(action, data) { jobs.push({ action: action, data: data || {} }); }
+    add('dashboard'); add('notif.list'); add('options');
+    if (findMenu('ppdb')) add('ppdb.info');
+    if (canVerify() || canSelect()) add('ppdb.applicants', { q: '', status: '', program_id: '', jalur_id: '' });
+    if (canInvoice()) { add('pay.invoices', { q: '', status: '', type: '' }); add('pay.receipts'); }
+    if (canAcademic()) { add('academic.overview'); add('academic.students', { q: '', class_id: '', status: '' }); }
+    if (canLib()) { add('library.stats'); add('library.loans', { status: 'AKTIF' }); }
+    if (canDocs()) { add('docs.letters'); add('ppdb.applicants', { status: 'SISWA' }); }
+    if (findMenu('pengaduan')) add('complaints.list', { status: '' });
+    if (findMenu('seo')) add('seo.audit');
+    if (findMenu('pengguna')) add('users.list');
+    if (findMenu('log')) add('log.list');
+    if (findMenu('pengaturan')) add('settings.get');
+    MENU.forEach(function (g) {
+      g.items.forEach(function (it) {
+        if (it.id.indexOf('cms/') === 0 && findMenu(it.id)) add('crud.list', { table: it.id.slice(4), q: '' });
+      });
+    });
+    SP.warm(jobs, 2);
   }
 
   function renderShell() {
@@ -1243,6 +1279,7 @@
     setTitle(title[0], ROLE_LABEL[state.me.role] + ' · ' + title[1]);
     var host = $('#adminContent');
     if (!host) return;
+    loadSeq++;
     window.scrollTo(0, 0);
     if (id === 'dashboard') pageDashboard(host);
     else if (id === 'notifikasi') pageNotifikasi(host);
@@ -1263,8 +1300,9 @@
 
   /* ================= DASHBOARD ================= */
   function pageDashboard(host) {
-    host.innerHTML = loading();
+    var done = loadingSoon(host);
     call('dashboard').then(function (d) {
+      done();
       var qa = [];
       if (canVerify()) qa.push(['#/ppdb', 'Verifikasi PPDB', 'clipboard']);
       if (canPayVerify()) qa.push(['#/pembayaran', 'Verifikasi Bayar', 'wallet']);
@@ -1300,13 +1338,14 @@
       }
       host.innerHTML = html;
       renderCharts(charts);
-    }).catch(function (e) { host.innerHTML = errBox(e); });
+    }).catch(function (e) { done(); host.innerHTML = errBox(e); });
   }
 
   /* ================= NOTIFIKASI ================= */
   function pageNotifikasi(host) {
-    host.innerHTML = loading();
+    var done = loadingSoon(host);
     call('notif.list').then(function (d) {
+      done();
       state.notifs = { rows: d.rows || [], unread: d.unread || 0 };
       updateNotifBadge();
       ACT['notif-all'] = function () {
@@ -1322,14 +1361,15 @@
             '<div class="li-main"><b>' + esc(n.title) + (unread ? ' <span class="badge badge-green">Baru</span>' : '') + '</b><span>' + esc(n.body) + '</span>' +
             '<span class="mini">' + esc(SP.waktu(n.created_at)) + (n.link ? ' · <a href="' + esc(n.link) + '">Buka</a>' : '') + '</span></div></div>';
         }).join('') : '<div class="empty">Tidak ada notifikasi.</div>') + '</div>';
-    }).catch(function (e) { host.innerHTML = errBox(e); });
+    }).catch(function (e) { done(); host.innerHTML = errBox(e); });
   }
 
   /* ================= PPDB ================= */
   function pagePpdb(host) {
     state.tab.ppdb = state.tab.ppdb || 'pendaftar';
-    host.innerHTML = loading();
+    var done = loadingSoon(host);
     call('ppdb.info').then(function (info) {
+      done();
       state.ppdbInfo = info;
       var ann = isTrue(info.announcement_published);
       var actions = '';
@@ -1360,7 +1400,7 @@
       var body = $('#ppdbBody', host);
       if (state.tab.ppdb === 'seleksi' && canSelect()) renderSeleksi(body, host);
       else renderPendaftar(body, host);
-    }).catch(function (e) { host.innerHTML = errBox(e); });
+    }).catch(function (e) { done(); host.innerHTML = errBox(e); });
   }
 
   function renderPendaftar(body, host) {
@@ -1958,8 +1998,9 @@
   }
 
   function pageReport(host, id) {
-    host.innerHTML = loading();
+    var done = loadingSoon(host);
     call('reports.data', { id: id }).then(function (p) {
+      done();
       state.report = p;
       host.innerHTML = pageHead(esc(p.title), esc(p.desc) + ' · ' + p.total + ' baris · dibuat ' + esc(SP.waktu(p.generated_at)),
         '<a class="btn btn-outline btn-sm" href="#/laporan">' + SP.icon('chevron-left') + ' Daftar Laporan</a>' +
@@ -1978,7 +2019,7 @@
       ACT['report-csv'] = function () {
         call('reports.csv', { id: p.id }).then(function (r) { SP.downloadText(r.content, r.filename || 'Laporan-' + p.id + '.csv', 'text/csv;charset=utf-8'); }).catch(function (e) { SP.toast(e.message, 'error'); });
       };
-    }).catch(function (e) { host.innerHTML = errBox(e); });
+    }).catch(function (e) { done(); host.innerHTML = errBox(e); });
   }
 
   function reportPrintHtml(p) {
@@ -2010,8 +2051,9 @@
       return;
     }
     state.cmsKey = key;
-    host.innerHTML = loading();
+    var done = loadingSoon(host);
     call('crud.list', { table: key, q: state.cmsQ || '' }).then(function (d) {
+      done();
       var schema = d.schema;
       state.cmsSchema = schema;
       var rows = d.rows || [];
@@ -2035,7 +2077,7 @@
           call('crud.delete', { table: key, id: rid }).then(function () { SP.toast('Data dihapus.', 'ok'); pageCms(host, key); }).catch(function (e) { SP.toast(e.message, 'error'); });
         });
       };
-    }).catch(function (e) { host.innerHTML = errBox(e); });
+    }).catch(function (e) { done(); host.innerHTML = errBox(e); });
   }
 
   function refName(schema, name, val) {
@@ -2516,7 +2558,7 @@
     bar.className = 'btn btn-sm btn-outline';
     bar.style.cssText = 'gap:6px;font-size:12px';
     bar.innerHTML = SP.icon('refresh', 15) + ' Data diperbarui';
-    bar.onclick = function () { route(); refreshNotifs(); };
+    bar.onclick = function () { route(); refreshNotifs(); setTimeout(prefetchAll, 500); };
     actions.insertBefore(bar, actions.firstChild);
   }
   document.addEventListener('sp:dbchange', showRevBanner);
@@ -2536,6 +2578,7 @@
       renderShell();
       route();
       refreshNotifs();
+      setTimeout(prefetchAll, 600);
     }).catch(function () {
       SP.token.clear();
       renderLogin();
